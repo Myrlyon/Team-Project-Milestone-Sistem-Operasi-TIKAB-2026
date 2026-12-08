@@ -37,6 +37,7 @@ main() {
     source scripts/02_install_deps.sh
     source scripts/03_configure_sec.sh
     source scripts/04_deploy_services.sh
+    source scripts/05_monitoring.sh
     load_env
     setup_users
     install_deps
@@ -45,6 +46,8 @@ main() {
     deploy_app
     render_nginx_config
     install_systemd_unit
+    install_monitoring
+    sudo /usr/local/bin/check_integrity.sh --init
     bash tests/health_check.sh
     log_ok "Deployment finished."
 }

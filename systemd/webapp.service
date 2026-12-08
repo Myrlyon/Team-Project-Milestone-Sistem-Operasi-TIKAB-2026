@@ -11,7 +11,7 @@ WorkingDirectory=/var/www/webapp
 EnvironmentFile=/etc/webapp/webapp.env
 ExecStart=/usr/bin/python3 /var/www/webapp/app.py
 Restart=always
-RestartSec=5s
+RestartSec=1s
 
 # Required sandboxing
 ProtectSystem=strict

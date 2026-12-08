@@ -1,0 +1,6 @@
+[Unit]
+Description=Webapp stack health check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/webapp-health-check

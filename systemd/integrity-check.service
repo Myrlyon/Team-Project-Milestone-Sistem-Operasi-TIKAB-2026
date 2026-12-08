@@ -1,0 +1,6 @@
+[Unit]
+Description=File Integrity Check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/check_integrity.sh

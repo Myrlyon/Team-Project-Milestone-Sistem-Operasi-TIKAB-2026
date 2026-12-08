@@ -12,6 +12,14 @@ load_env() {
     : "${DB_NAME:?DB_NAME must be defined}"
     : "${DB_USER:?DB_USER must be defined}"
     : "${DB_PASS:?DB_PASS must be defined}"
+    [[ "$DB_NAME" =~ ^[A-Za-z0-9_]+$ ]] || {
+        echo "[ERROR] DB_NAME may contain only letters, digits, and underscores." >&2
+        exit 1
+    }
+    [[ "$DB_USER" =~ ^[A-Za-z0-9_]+$ ]] || {
+        echo "[ERROR] DB_USER may contain only letters, digits, and underscores." >&2
+        exit 1
+    }
     export APP_PORT="${APP_PORT:-8000}" DOMAIN_NAME="${DOMAIN_NAME:-_}"
 }
 
@@ -31,6 +39,6 @@ setup_users() {
 
     # Secrets for the service: root-owned, readable by group webapp only
     sudo install -d -o root -g webapp -m 0750 /etc/webapp
-    sudo install -o root -g webapp -m 0640 "${SCRIPT_DIR}/.env"
-    /etc/webapp/webapp.env
+    sudo install -o root -g webapp -m 0640 "${SCRIPT_DIR}/.env" \
+        /etc/webapp/webapp.env
 }

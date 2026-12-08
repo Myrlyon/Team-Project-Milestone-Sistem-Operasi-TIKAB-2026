@@ -2,7 +2,7 @@
 
 ## 1. Project Overview
 
-This project implements an automated, multi-tier web application deployment system for the Operating Systems Practicum (Milestone 2 – UK5). The deployment is orchestrated through a single Bash script, `deploy.sh`, which provisions system users, installs dependencies, configures MariaDB, applies security settings, deploys a Python backend as a systemd service, and configures Nginx as a reverse proxy.
+This project implements an automated, multi-tier web application deployment system for the Operating Systems Practicum (Milestone 3 – UK5). The deployment is orchestrated through a single Bash script, `deploy.sh`, which provisions system users, installs dependencies, configures MariaDB, applies security settings, deploys a Python backend as a systemd service, configures Nginx as a reverse proxy, and installs monitoring and integrity checks.
 
 The system is designed to support Ubuntu/Debian and Rocky/AlmaLinux environments, with an emphasis on security, automation, error handling, and idempotency. Running the deployment script multiple times should produce the same final configuration without unnecessary changes or errors.
 
@@ -66,19 +66,29 @@ project-root/
 ├── app/
 │   └── app.py
 │
-├── systemd/
-│   └── webapp.service
-│
 ├── configs/
 │   ├── nginx.conf.template
-│   └── database.cnf
+│   ├── database.cnf
+│   ├── journald-limit.conf
+│   └── logrotate-webapp
 │
 ├── scripts/
 │   ├── 01_setup_users.sh
 │   ├── 02_install_deps.sh
 │   ├── 03_configure_sec.sh
-│   └── 04_deploy_services.sh
+│   ├── 04_deploy_services.sh
+│   ├── 05_monitoring.sh
+│   ├── lab_netns.sh
+│   └── check_integrity.sh
 │
+├── systemd/
+│   ├── integrity-check.service
+│   ├── integrity-check.timer
+│   ├── webapp-health.service
+│   ├── webapp-health.timer
+│   └── webapp.service
+├── audit/
+│   └── LAPORAN_AUDIT_TEMPLATE.md
 └── tests/
     └── health_check.sh
 ```
@@ -97,6 +107,10 @@ deploy.sh
     ├── 03_configure_sec.sh
     |
     ├── 04_deploy_services.sh
+    |
+    ├── 05_monitoring.sh
+    |
+    ├── Initialize FIM baseline
     |
     └── tests/health_check.sh
 ```
@@ -124,6 +138,7 @@ The deployment script automatically installs the required packages.
 | Python 3 | Backend application runtime |
 | gettext / gettext-base | Provides `envsubst` for configuration rendering |
 | curl | HTTP health checks |
+| logrotate | Application log rotation |
 
 ---
 
@@ -165,6 +180,7 @@ DOMAIN_NAME=_
 Replace the example database password with a strong password.
 
 **Important:** The `.env` file contains sensitive credentials and must never be committed to Git.
+Before remote deployment, confirm that key-based SSH login works from a second session and set `SSH_KEY_LOGIN_VERIFIED=1`. Keep the original session open until deployment completes.
 
 ### Step 4. Execute Deployment
 
@@ -186,7 +202,8 @@ The script automatically:
 7. Deploys the Python backend.
 8. Installs and starts the systemd service.
 9. Configures and reloads Nginx.
-10. Runs the health check script.
+10. Installs health/integrity timers, log rotation, and journald limits.
+11. Initializes the FIM baseline and runs the health check.
 
 ### Step 5. Verify Deployment
 
@@ -225,6 +242,7 @@ All application configuration is loaded from `.env`.
 | `DB_PASS` | Secret | Database password | Required |
 | `APP_PORT` | `8000` | Backend listening port | Optional, default `8000` |
 | `DOMAIN_NAME` | `_` | Nginx server name | Optional, default `_` |
+| `SSH_KEY_LOGIN_VERIFIED` | `0` | Set to `1` only after verifying key login in a separate session | Required for deployment |
 
 ### 6.2 Important System Paths
 
@@ -337,6 +355,7 @@ local-infile = 0
 This ensures MariaDB only accepts network connections through the local loopback interface.
 
 Port `3306` is intentionally not exposed through the firewall.
+The firewall configuration assumes SSH listens on TCP port `22`; adjust the SSH allow rule before enabling it if the VM uses a different port. On a single VM, the backend and database are isolated by loopback binding. `sudo bash scripts/lab_netns.sh` creates a separate namespace demonstration; remove it afterward with `sudo ip netns del team-db-isolated`.
 
 ### 7.3 systemd Sandboxing
 
@@ -373,6 +392,14 @@ Only the required network services are exposed:
 | 443 | TCP | HTTPS |
 | 8000 | TCP | Local application access only |
 | 3306 | TCP | Local database access only |
+
+### 7.5 CIS Hardening and SSH
+
+The security module disables selected legacy services, applies restrictive permissions to sensitive account files, and configures SSH key-only authentication (password and keyboard-interactive login disabled; public key required). Deployment refuses to apply SSH hardening unless it is invoked through a non-root sudo account with an `authorized_keys` file and `SSH_KEY_LOGIN_VERIFIED=1` is set in `.env`. Set that flag only after confirming key-based login from a separate session; do not close the existing session until verified. The module validates the effective SSH configuration before reloading the daemon.
+
+### 7.6 File Integrity Monitoring
+
+`scripts/check_integrity.sh` records SHA-256 hashes for critical account, SSH, Nginx, and systemd files in `/var/log/sys_baseline.sha256`. Deployment creates the baseline only after rendering and installing the application configuration. The hourly `integrity-check.timer` reports missing or changed files to the journal. A later deployment refreshes the baseline, so investigate and approve changes before redeploying.
 
 ---
 
@@ -515,6 +542,18 @@ Expected result: no warnings or errors.
 ```text
 [Insert actual ShellCheck output]
 ```
+
+### 8.6 Health Monitoring and Audit Evidence
+
+Deployment installs a one-minute `webapp-health.timer`, log rotation for `/var/log/webapp/*.log`, and journald limits. The health check covers service state, MariaDB connectivity and loopback binding, backend identity, disk/swap thresholds, and FIM. `bash tests/health_check.sh --full` also runs 50 local HTTP requests. Check timer and audit records with:
+
+```bash
+systemctl list-timers --all | grep -E 'webapp-health|integrity-check'
+journalctl -t webapp-health --since "10 min ago" --no-pager
+journalctl -u webapp.service --since "10 min ago" --no-pager
+```
+
+Peer port/load tests and fault-injection exercises are not automated by this repository. Run them only against a partner VM with explicit agreement, an agreed scope and maintenance window, and a recovery plan. Do not run destructive tests against production or an unapproved host. Record actual outputs, timestamps, and remediation recommendations in `audit/LAPORAN_AUDIT_TEMPLATE.md`; no test evidence is claimed until it has been collected.
 
 ---
 
@@ -660,9 +699,12 @@ The project is considered complete when the following requirements are satisfied
 
 - [ ] Deployment succeeds on a clean supported Linux VM.
 - [ ] Running `./deploy.sh` twice produces no errors.
-- [ ] All four deployment modules execute successfully.
+- [ ] All deployment modules execute successfully.
 - [ ] Application runs as the `webapp` user.
 - [ ] MariaDB listens only on `127.0.0.1:3306`.
+- [ ] SSH key-only login is verified from a separate session.
+- [ ] File integrity and health timers are active.
+- [ ] Log rotation and journald limits are installed.
 - [ ] Nginx successfully proxies requests to the backend.
 - [ ] `/health` returns HTTP 200.
 - [ ] Health check reports all tests as PASS.
@@ -694,7 +736,7 @@ deploy.log
 
 **Course:** Praktikum Sistem Operasi
 
-**Milestone:** Milestone 2 (UK5)
+**Milestone:** Milestone 3 (UK5)
 
 **Academic Year:** 2026
 
