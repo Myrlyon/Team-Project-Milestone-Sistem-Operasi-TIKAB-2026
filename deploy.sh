@@ -26,7 +26,14 @@ preflight_checks() {
     local f
     for f in .env app/app.py systemd/webapp.service \
     configs/nginx.conf.template configs/database.cnf; do
-    [[ -f "$f" ]] || { log_err "Missing file: $f"; exit 1; }
+    if [[ ! -f "$f" ]]; then
+        if [[ "$f" == .env ]]; then
+            log_err "Missing file: .env. Copy env.example to .env and edit its values before deploying."
+        else
+            log_err "Missing file: $f"
+        fi
+        exit 1
+    fi
     done
 }
 

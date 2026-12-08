@@ -37,5 +37,5 @@ setup_database() {
     ALTER USER '${DB_USER}'@'localhost' IDENTIFIED BY '${db_pass_sql}';
     GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost';
     FLUSH PRIVILEGES;
-    SQL
+SQL
 }
