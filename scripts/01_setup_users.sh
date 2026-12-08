@@ -1,5 +1,6 @@
 load_env() {
     local env_file="${SCRIPT_DIR:-$(pwd)}/.env"
+    WEBAPP_RESTART_REQUIRED=0
     if [[ ! -f "$env_file" ]]; then
         echo "[ERROR] .env not found. Copy env.example to .env first." >&2
         exit 1
@@ -39,6 +40,9 @@ setup_users() {
 
     # Secrets for the service: root-owned, readable by group webapp only
     sudo install -d -o root -g webapp -m 0750 /etc/webapp
-    sudo install -o root -g webapp -m 0640 "${SCRIPT_DIR}/.env" \
-        /etc/webapp/webapp.env
+    if ! sudo cmp -s "${SCRIPT_DIR}/.env" /etc/webapp/webapp.env; then
+        sudo install -o root -g webapp -m 0640 "${SCRIPT_DIR}/.env" \
+            /etc/webapp/webapp.env
+        WEBAPP_RESTART_REQUIRED=1
+    fi
 }

@@ -1,6 +1,9 @@
 deploy_app() {
-    sudo install -o webapp -g webapp -m 0640 \
-        "${SCRIPT_DIR}/app/app.py" /var/www/webapp/app.py
+    if ! sudo cmp -s "${SCRIPT_DIR}/app/app.py" /var/www/webapp/app.py; then
+        sudo install -o webapp -g webapp -m 0640 \
+            "${SCRIPT_DIR}/app/app.py" /var/www/webapp/app.py
+        WEBAPP_RESTART_REQUIRED=1
+    fi
 }
 render_nginx_config() {
     local tmp; tmp="$(mktemp)"
@@ -29,5 +32,7 @@ install_systemd_unit() {
         changed=1
     fi
     sudo systemctl enable --now webapp.service
-    if [[ $changed -eq 1 ]]; then sudo systemctl restart webapp.service; fi
+    if [[ $changed -eq 1 || "${WEBAPP_RESTART_REQUIRED:-0}" -eq 1 ]]; then
+        sudo systemctl restart webapp.service
+    fi
 }
