@@ -1,0 +1,7 @@
+# db-backup.service
+[Unit]
+Description=Backup database terenkripsi
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/backup_db.sh

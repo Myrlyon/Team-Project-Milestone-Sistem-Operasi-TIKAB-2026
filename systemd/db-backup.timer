@@ -1,0 +1,10 @@
+# db-backup.timer
+[Unit]
+Description=Backup database harian
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
